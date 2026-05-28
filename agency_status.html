@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>代理店稼働状況</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Hiragino Sans','Yu Gothic','Meiryo',sans-serif;font-size:12px;background:#f0f4f8;color:#1e293b}
+
+/* ヘッダー */
+.top-bar{background:#1e293b;color:#fff;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.top-bar h1{font-size:16px;font-weight:700;letter-spacing:.05em}
+.top-bar .sub{font-size:11px;color:#94a3b8;margin-top:2px}
+.actions{display:flex;gap:8px;align-items:center}
+.btn{padding:6px 14px;border:none;border-radius:5px;cursor:pointer;font-size:11px;font-weight:600;transition:opacity .15s}
+.btn:hover{opacity:.82}
+.btn-save{background:#22c55e;color:#fff}
+.btn-reset{background:#64748b;color:#fff}
+.btn-print{background:#3b82f6;color:#fff}
+.saved-msg{font-size:11px;color:#4ade80;opacity:0;transition:opacity .3s}
+.saved-msg.show{opacity:1}
+
+.hint{background:#fef9c3;border-left:3px solid #f59e0b;padding:7px 14px;font-size:11px;color:#78350f;margin:12px 16px 0}
+
+/* テーブルラッパー */
+.wrap{margin:12px 16px 24px;overflow:auto;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.12);max-height:calc(100vh - 130px)}
+
+table{border-collapse:collapse;background:#fff;min-width:max-content}
+th,td{border:1px solid #e2e8f0;padding:5px 8px;vertical-align:top;min-width:110px;max-width:200px}
+
+/* 固定列（商材名） */
+.c-label{position:sticky;left:0;z-index:2;background:#f8fafc;min-width:120px;max-width:130px;font-weight:700}
+thead .c-label{z-index:5}
+
+/* 固定ヘッダー行 */
+thead th{position:sticky;top:0;z-index:3;text-align:center;white-space:nowrap}
+
+/* 代理店名ヘッダー */
+.row-agency-head th{background:#1e293b;color:#f1f5f9;font-size:12px;top:0}
+.row-agency-head .c-label{background:#0f172a;color:#94a3b8}
+
+/* 担当者 */
+.row-tanto td{background:#334155;color:#e2e8f0;font-size:11px}
+.row-tanto .c-label{background:#1e293b;color:#94a3b8}
+
+/* 先方担当者 */
+.row-sakikata td{background:#475569;color:#e2e8f0;font-size:11px}
+.row-sakikata .c-label{background:#334155;color:#94a3b8}
+
+/* 支払い情報3行 */
+.row-pay1 td,.row-pay2 td,.row-pay3 td{background:#fefce8}
+.row-pay1 .c-label,.row-pay2 .c-label,.row-pay3 .c-label{background:#fef9c3;color:#92400e;font-size:11px}
+.row-pay1 td,.row-pay2 td,.row-pay3 td{color:#78350f}
+
+/* 商材行 */
+.row-product .c-label{background:#f1f5f9;font-size:13px;color:#1e293b}
+.row-product:nth-child(odd) td{background:#fafafa}
+.row-product:nth-child(even) td{background:#fff}
+
+/* 請求行 */
+.row-billing .c-label{background:#fff7ed;font-size:11px;color:#9a3412}
+.row-billing td{background:#fff7ed;font-size:11px}
+.row-billing2 .c-label{background:#f0fdf4;font-size:11px;color:#14532d}
+.row-billing2 td{background:#f0fdf4;font-size:11px}
+.row-billing3 .c-label{background:#fefce8;font-size:11px;color:#713f12}
+.row-billing3 td{background:#fefce8;font-size:11px}
+
+/* 累計列 */
+.c-cumul{min-width:80px;max-width:90px;text-align:center;font-weight:700;color:#1e293b}
+
+/* セル背景（ステータス） */
+.bg-green{background:#dcfce7 !important}
+.bg-red{background:#fee2e2 !important}
+.bg-yellow{background:#fef9c3 !important}
+.bg-blue{background:#dbeafe !important}
+.bg-gray{background:#f1f5f9 !important;color:#94a3b8}
+
+/* 編集用div */
+[contenteditable]{outline:none;white-space:pre-wrap;min-height:18px;cursor:text}
+[contenteditable]:focus{background:#eff6ff !important;box-shadow:inset 0 0 0 2px #3b82f6;border-radius:2px}
+
+/* セル内テキスト制限 */
+.cell-text{max-height:72px;overflow:hidden;line-height:1.4}
+.cell-text.expanded{max-height:none}
+.more-btn{color:#3b82f6;font-size:10px;cursor:pointer;margin-top:2px;display:inline-block}
+.link-btn{color:#2563eb;text-decoration:underline;font-size:11px}
+
+/* モーダル */
+.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:200;align-items:center;justify-content:center}
+.modal.open{display:flex}
+.modal-box{background:#fff;padding:20px;border-radius:10px;width:90%;max-width:480px;max-height:80vh;overflow-y:auto;box-shadow:0 8px 32px rgba(0,0,0,.2)}
+.modal-box h3{font-size:14px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #e2e8f0}
+.modal-body{white-space:pre-wrap;font-size:12px;line-height:1.7;background:#f8fafc;padding:10px;border-radius:6px;color:#334155}
+.modal-close{float:right;cursor:pointer;font-size:18px;color:#64748b;line-height:1}
+.modal-close:hover{color:#ef4444}
+</style>
+</head>
+<body>
+
+<div class="top-bar">
+  <div>
+    <h1>代理店稼働状況</h1>
+    <div class="sub">最終更新: <span id="lastSaved">未保存</span></div>
+  </div>
+  <div class="actions">
+    <span class="saved-msg" id="savedMsg">✓ 保存しました</span>
+    <button class="btn btn-save" onclick="saveAll()">保存</button>
+    <button class="btn btn-reset" onclick="resetAll()">リセット</button>
+    <button class="btn btn-print" onclick="window.print()">印刷</button>
+  </div>
+</div>
+
+<div class="hint">✏️ 各セルをクリックして直接編集できます。「保存」ボタンでブラウザに保存されます。長いテキストは「もっと見る」で展開できます。</div>
+
+<div class="wrap">
+<table id="tbl">
+<thead>
+  <tr class="row-agency-head" id="rowHead"></tr>
+</thead>
+<tbody id="tbl-body"></tbody>
+</table>
+</div>
+
+<div class="modal" id="modal">
+  <div class="modal-box">
+    <span class="modal-close" onclick="closeModal()">✕</span>
+    <h3 id="modalTitle"></h3>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<script>
+// ================================================================
+// データ定義
+// ================================================================
+const AGENCIES = ['サルクルー','センジン','ジパングローバル','スマートセクション','OTONARI','3WELL','ソルモナ','スイープ','X gem','Xモンスター','オンド','ルナル（レビュー）'];
+
+const DEFAULTS = {
+  担当者:{
+    サルクルー:'田島',センジン:'畠山',ジパングローバル:'畠山・永野(絢)',スマートセクション:'畠山・田島',
+    OTONARI:'畠山・永野(友)','3WELL':'永野(絢)',ソルモナ:'永野(絢)',スイープ:'田島、永野(絢)',
+    'X gem':'畠山',Xモンスター:'田島',オンド:'田島','ルナル（レビュー）':'永野(友)'
+  },
+  先方担当者:{
+    サルクルー:'脇田さん',センジン:'増田さん、荒幡さん、石川さん、西澤さん',ジパングローバル:'松本さん',
+    スマートセクション:'飯島さん、三橋さん',OTONARI:'羽根さん→金城さん→市角さん→木村さん',
+    '3WELL':'若宮さん→根本さん',ソルモナ:'若宮さん',スイープ:'杉本さん、山村さん',
+    'X gem':'兼田さん',Xモンスター:'佐藤さん、北川さん',オンド:'永石さん、植田さん','ルナル（レビュー）':'佐藤さん'
+  },
+  支払い方法:{サルクルー:'',センジン:'',ジパングローバル:'',スマートセクション:'',OTONARI:'','3WELL':'',ソルモナ:'',スイープ:'','X gem':'',Xモンスター:'',オンド:'','ルナル（レビュー）':''},
+  締め日:{
+    サルクルー:'月末\n※桑原さん確認',
+    センジン:'1回目: 3/6～4/5 → 4/19集計\n2回目: 4/6～5/7 → 5/21集計',
+    ジパングローバル:'',スマートセクション:'',OTONARI:'','3WELL':'',ソルモナ:'',スイープ:'','X gem':'',Xモンスター:'',オンド:'','ルナル（レビュー）':''
+  },
+  支払日:{サルクルー:'',センジン:'',ジパングローバル:'',スマートセクション:'',OTONARI:'','3WELL':'',ソルモナ:'',スイープ:'','X gem':'',Xモンスター:'',オンド:'','ルナル（レビュー）':''},
+
+  キラトス:{
+    _累計:'200万＋？',
+    _案内:'TTOアフィ / TTSアフィ',
+    サルクルー:'TTOアフィ\nTTSアフィ',
+    センジン:'再生課金1.0円上限200万終了済\n2月締終了→4月再開 3ヶ月合算\n【投稿期間】4/20～7/19\n【集計期間】8/2に全投稿集計\n■基本再生費用\nTiktok: ¥1.5/再生\nInstagram: ¥1.0/再生\n金額: ¥4,500,000 (300~450万再生)\n■超過再生費用\nTiktok: ¥0.75\nInstagram: ¥0.5\n金額: ¥1,500,000 (200~300万再生)',
+    ジパングローバル:'',
+    スマートセクション:'TTS 4/14投稿開始',
+    OTONARI:'サル配下でアフィ？\n+ TTS（直商流）',
+    '3WELL':'サル配下でアフィ？\nTTSでやりたい',
+    ソルモナ:'TTS 4/13投稿開始',
+    スイープ:'■再生課金の条件\n・再生単価: 1.2円/再生\n・月上限予算: 120万円税別（100万再生）\n・1本あたり 下限5,000再生/上限50万再生\n・投稿期間終了日から1週間後\n  午前9時に計測',
+    'X gem':'ライブ注力',
+    Xモンスター:'X施策実施中',
+    オンド:'再生課金終了済',
+    'ルナル（レビュー）':'【Amazon】1月103件、4月100件\n【楽天】4月50件'
+  },
+  ラッシュフォルテ:{
+    _累計:'800万',
+    _案内:'①LPCVの場合: 8,000円税別\n②TTSCVの場合: TTSコラボ報酬(1%)+4,000円税別',
+    サルクルー:'TTOアフィ？\n在庫切れ連絡',
+    センジン:'再生課金1.5円上限150万 1月締\n追加で2月締、100万追加3月締\n在庫切れ連絡',
+    ジパングローバル:'TTOTTSアフィ\n在庫切れ連絡',
+    スマートセクション:'IGOアフィ\n在庫切れ連絡',
+    OTONARI:'TTOTTSアフィ⇒在庫切れ連絡',
+    '3WELL':'案内済だが未着手',
+    ソルモナ:'',
+    スイープ:'再生課金1.0円上限500万\n継続無し',
+    'X gem':'','Xモンスター':'',オンド:'',
+    'ルナル（レビュー）':'【Amazon】2月10件'
+  },
+  'Giona美容液':{
+    _累計:'400万',
+    _案内:'広告単価: ショート4,000円/ライブ2,000円\nTTSの報酬: 1%\n上限件数: 2週間で500件',
+    サルクルー:'TTOアフィ',
+    センジン:'案内したが、スマセク優先',
+    ジパングローバル:'月上限予算200万円税別\n(1.2円/再生 166万再生)\n※美容液とマスクあわせて\n・1本 下限5,000/上限50万再生\n・投稿終了日2週後 午前9時計測\n5月から再生課金終了へ',
+    スマートセクション:'月予算上限200万円税別\nTik: 150万(1.5円 100万再生)\nIG: 50万(1.0円 50万再生)\n3/16~4/15\n5/1~5/31 基本1.0円 上限100万\n30万再生以上は1.5円',
+    OTONARI:'TTOTTSアフィ予定\nサンプル送付済',
+    '3WELL':'TTS 3/30投稿開始',
+    ソルモナ:'TTS 3/30投稿開始',
+    スイープ:'','X gem':'',Xモンスター:'',オンド:'',
+    'ルナル（レビュー）':'【Amazon】2月5件、3月5件、4月2件'
+  },
+  'Gionaマスク':{
+    _累計:'',
+    _案内:'広告単価: ショート4,000円/ライブ2,000円\nTTSの報酬: 1%\n上限件数: 2週間で500件',
+    サルクルー:'TTOアフィ',
+    センジン:'しぶそう',
+    ジパングローバル:'月上限予算200万円税別\n(美容液とマスクあわせて)',
+    スマートセクション:'別途予算組み必要',
+    OTONARI:'TTOTTSアフィ予定',
+    '3WELL':'TTS 3/30投稿開始',
+    ソルモナ:'TTS 3/30投稿開始',
+    スイープ:'','X gem':'',Xモンスター:'',オンド:'',
+    'ルナル（レビュー）':'【Amazon】2月3件'
+  },
+  リポシア:{
+    _累計:'150万',
+    _案内:'広告単価: ショート3,000円/ライブ1,500円\nTTSの報酬: 1%\n上限件数: 2週間で1,000件',
+    サルクルー:'',
+    センジン:'1.5円 150万円上限\n3/23～4/22\n4月末分まで5月精算済\n5月分は5/1〜5/31で集計',
+    ジパングローバル:'',スマートセクション:'',
+    OTONARI:'TTS',
+    '3WELL':'TTS 3,000円\n上限1,000件\n3/24～投稿開始',
+    ソルモナ:'',スイープ:'','X gem':'',Xモンスター:'',オンド:'',
+    'ルナル（レビュー）':'【Amazon】2月3件、4月1件'
+  },
+  ラントゥルース:{
+    _累計:'',_案内:'',
+    サルクルー:'',センジン:'',ジパングローバル:'',スマートセクション:'',
+    OTONARI:'TTO、TTS\n在庫切れ連絡',
+    '3WELL':'3月上限3,000件\n売値3,980円で設定',
+    ソルモナ:'',スイープ:'','X gem':'',Xモンスター:'',
+    オンド:'ライブ注力',
+    'ルナル（レビュー）':'【Amazon】1月28件'
+  },
+  薬用ラントゥルース:{
+    _累計:'',_案内:'',
+    サルクルー:'',センジン:'',
+    ジパングローバル:'IGO',
+    スマートセクション:'',
+    OTONARI:'TTO、TTS',
+    '3WELL':'3月上限3,000件\n売値3,980円で設定\n→5,000件まで松本さんOK\n　案内はまだ',
+    ソルモナ:'TTS\n1か月3,000件',
+    スイープ:'','X gem':'',Xモンスター:'',
+    オンド:'ライブ注力',
+    'ルナル（レビュー）':'【Amazon】1月8件、3月40件\n【TTS】3月50件\n【Qoo10】3月10件'
+  },
+  シミュート:{
+    _累計:'',_案内:'',
+    サルクルー:'',センジン:'',ジパングローバル:'',スマートセクション:'',OTONARI:'','3WELL':'',ソルモナ:'',スイープ:'','X gem':'',Xモンスター:'',
+    オンド:'ライブ注力',
+    'ルナル（レビュー）':'【Amazon】1月9件、4月5件'
+  },
+  キラリ麹:{
+    _累計:'',_案内:'',
+    サルクルー:'',センジン:'',ジパングローバル:'',スマートセクション:'',OTONARI:'','3WELL':'',ソルモナ:'',スイープ:'','X gem':'',Xモンスター:'',オンド:'','ルナル（レビュー）':''
+  },
+  ランクレール:{
+    _累計:'',_案内:'',
+    サルクルー:'',センジン:'',ジパングローバル:'',スマートセクション:'',OTONARI:'',
+    '3WELL':'薬用ラントゥセット\n4,000円 / 上限1,000件',
+    ソルモナ:'',スイープ:'','X gem':'',Xモンスター:'',
+    オンド:'ライブ注力',
+    'ルナル（レビュー）':'【Amazon】4月5件'
+  },
+  スピライズ:{
+    _累計:'',_案内:'',
+    サルクルー:'',センジン:'',ジパングローバル:'',スマートセクション:'',OTONARI:'','3WELL':'',ソルモナ:'',スイープ:'','X gem':'',Xモンスター:'',オンド:'',
+    'ルナル（レビュー）':'【Amazon】4月4件'
+  },
+  ジョモタン:{
+    _累計:'',_案内:'',
+    サルクルー:'',センジン:'',ジパングローバル:'',スマートセクション:'',OTONARI:'','3WELL':'',ソルモナ:'',スイープ:'','X gem':'',Xモンスター:'',オンド:'',
+    'ルナル（レビュー）':'【Amazon】4月5件'
+  },
+  カミストロ:{
+    _累計:'',_案内:'',
+    サルクルー:'',センジン:'',ジパングローバル:'',スマートセクション:'',
+    OTONARI:'TTS予定',
+    '3WELL':'',ソルモナ:'',スイープ:'','X gem':'',Xモンスター:'',オンド:'','ルナル（レビュー）':''
+  },
+  スリビア:{
+    _累計:'',_案内:'',
+    サルクルー:'',センジン:'',ジパングローバル:'',スマートセクション:'',
+    OTONARI:'TTS予定',
+    '3WELL':'',ソルモナ:'',スイープ:'','X gem':'',Xモンスター:'',オンド:'','ルナル（レビュー）':''
+  },
+  請求メモ4月:{
+    _累計:'',_案内:'',
+    サルクルー:'SJ2603\n▼ヘルスアップ・ラッシュフォルテ\n再生課金(1.5円)\n651,518回×1.5＝977,278円(税抜)\n▼ハハハラボ・キラトス\n「T8JX」8件 単価2,000円(税込)',
+    センジン:'◆JPGL2603\n■ヘルスアップ・ラッシュフォルテ\n▼アフィ成果\n2W7M/531件/8,800円\n3NXE/50件/9,900円\n4KRU/31件/9,900円\n▼TTS 1件/4,400円',
+    ジパングローバル:'',スマートセクション:'',
+    OTONARI:'◆OTNR2603\n■ヘルスアップ(ラッシュフォルテ)\nTTO 81件×8,800=712,800円\nTTS 1件×4,400=4,400円\n■ヴィワンアークス(薬用ラントゥルース)\nTTO 13件×8,800=114,400円\nTTS 400件×4,400=1,760,000円',
+    '3WELL':'◆3W2603\n■ヴィワンアークス<TTS>\n・ラントゥルース 1,817件×¥4,000\n・薬用ラントゥルース 150件×¥4,000\n・リポシア 2件×¥3,000\n・GMVMax(相殺) ¥-530,718',
+    ソルモナ:'',スイープ:'','X gem':'',Xモンスター:'',オンド:'',
+    'ルナル（レビュー）':'50件〜100件/月 3,300円\n101件〜150件/月 2,800円\n151件〜/月 2,400円'
+  },
+  支払い済請求書:{
+    _累計:'',_案内:'',
+    サルクルー:'https://drive.google.com/drive/folders/1uZ6CX3r3b51KmvUAtIVfmG4zbM-YeFhL',
+    センジン:'https://drive.google.com/drive/folders/110bArpdbsrfB2JgB4_UjrJJvwpszXRTp',
+    ジパングローバル:'',
+    スマートセクション:'https://drive.google.com/drive/folders/1HsJAxtU9CMnTQDSFXhRhhJdgsW4VV5sk',
+    OTONARI:'https://drive.google.com/drive/folders/1o-w0etpQe4TyW-lKU4Ao4r-gN8xQYV6N',
+    '3WELL':'',ソルモナ:'',スイープ:'','X gem':'',Xモンスター:'',オンド:'',
+    'ルナル（レビュー）':'成果報酬は50％'
+  },
+  請求メモ3月:{
+    _累計:'',_案内:'',
+    サルクルー:'TTOは基本すべて単価8,800円\nIG: 強メディアには要相談\nTTSアフィキラトス 4月～開始',
+    センジン:'12月分ハハハ8,000+キャスティング130万済\n1月分ヘルス950,381済\n2月分ハハハ200万ちょい、ヘルス150万\n3月はラッシュフォルテのみ在庫切れ早期終了\n→4月に95万くらい請求済',
+    ジパングローバル:'3/6～4/5の全投稿\n4/19に再生数集計して請求書作成\nアフィ分も集計',
+    スマートセクション:'3/16～4/15の全投稿\n4/29に再生数集計して請求書作成\nアフィ分多分ある',
+    OTONARI:'3月からTTOアフィとTTSアフィ\nそれぞれ集計し請求書作成',
+    '3WELL':'3月からTTSアフィを集計\n広告費相殺\n3月分の合計キャプチャで4月月初送る\n→相殺金額確定後広告費相殺→請求書作成',
+    ソルモナ:'アフィ分は4月と合算で5月請求\n3WELLから鞍替え\nかぶるクリエイターは全て3WELLの請求',
+    スイープ:'TTS上で完結、請求なし',
+    'X gem':'',Xモンスター:'',オンド:'','ルナル（レビュー）':''
+  }
+};
+
+const PRODUCT_ROWS = ['キラトス','ラッシュフォルテ','Giona美容液','Gionaマスク','リポシア','ラントゥルース','薬用ラントゥルース','シミュート','キラリ麹','ランクレール','スピライズ','ジョモタン','カミストロ','スリビア'];
+const BILLING_ROWS = [['請求メモ4月','row-billing'],['支払い済請求書','row-billing2'],['請求メモ3月','row-billing3']];
+const META_ROWS = ['担当者','先方担当者','支払い方法','締め日','支払日'];
+
+// ================================================================
+// State
+// ================================================================
+let DATA = {};
+
+function loadData(){
+  const s = localStorage.getItem('agencyStatusData_v2');
+  DATA = s ? JSON.parse(s) : deepClone(DEFAULTS);
+}
+
+function deepClone(o){ return JSON.parse(JSON.stringify(o)); }
+
+function get(row,col){
+  return (DATA[row] && DATA[row][col] != null) ? DATA[row][col] : '';
+}
+
+// ================================================================
+// Status detection
+// ================================================================
+function statusClass(v){
+  if(!v) return '';
+  if(/在庫切れ|終了済/.test(v)) return 'bg-red';
+  if(/投稿開始|実施中/.test(v)) return 'bg-green';
+  if(/ライブ注力/.test(v)) return 'bg-blue';
+  if(/予定|しぶそう|案内済/.test(v)) return 'bg-yellow';
+  if(/TTS|TTO|IGO|アフィ|Amazon|楽天|Qoo/.test(v)) return 'bg-green';
+  return '';
+}
+
+// ================================================================
+// Render
+// ================================================================
+function makeEditable(row, col, extraClass){
+  const v = get(row, col);
+  const sc = statusClass(v);
+  const cls = [extraClass||'', sc].filter(Boolean).join(' ');
+  const isLink = /^https?:\/\//.test(v.trim());
+
+  let inner = '';
+  if(isLink){
+    inner = `<a class="link-btn" href="${esc(v.trim())}" target="_blank">📂 リンクを開く</a><br>`
+          + `<span style="color:#94a3b8;font-size:10px;word-break:break-all">${esc(v)}</span>`;
+    return `<td class="${cls}"><div contenteditable="false" data-r="${esc(row)}" data-c="${esc(col)}">${inner}</div></td>`;
+  }
+
+  const lines = v.split('\n');
+  const long = v.length > 50 || lines.length > 3;
+  const preview = long ? lines.slice(0,3).join('\n')+(v.length>50?'…':'') : v;
+  const btnId = `btn_${row}_${col}`.replace(/[^a-zA-Z0-9_]/g,'_');
+
+  inner = `<div class="cell-text" id="${btnId}_t">${esc(preview)}</div>`
+        + (long ? `<span class="more-btn" onclick="expand('${btnId}','${encodeURIComponent(v)}','${esc(row)} × ${esc(col)}')" id="${btnId}">▼ もっと見る</span>` : '');
+
+  return `<td class="${cls}" onclick="startEdit(this,'${esc(row)}','${esc(col)}')" title="クリックで編集">${inner}</td>`;
+}
+
+function expand(btnId, encodedVal, title){
+  event.stopPropagation();
+  const v = decodeURIComponent(encodedVal);
+  document.getElementById('modalTitle').textContent = title;
+  document.getElementById('modalBody').textContent = v;
+  document.getElementById('modal').classList.add('open');
+}
+
+function closeModal(){
+  document.getElementById('modal').classList.remove('open');
+}
+
+function startEdit(td, row, col){
+  if(td.querySelector('[contenteditable="true"]')) return;
+  const v = get(row, col);
+  td.innerHTML = `<div contenteditable="true" data-r="${esc(row)}" data-c="${esc(col)}" style="white-space:pre-wrap;min-height:20px">${esc(v)}</div>`;
+  const el = td.querySelector('[contenteditable]');
+  el.focus();
+  // place cursor at end
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  range.collapse(false);
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+  el.addEventListener('blur', ()=>{
+    const newVal = el.innerText;
+    if(!DATA[row]) DATA[row]={};
+    DATA[row][col] = newVal;
+    renderCell(td, row, col);
+  });
+  el.addEventListener('keydown', e=>{
+    if(e.key==='Escape'){ el.blur(); }
+  });
+}
+
+function renderCell(td, row, col){
+  const v = get(row, col);
+  const sc = statusClass(v);
+  td.className = sc;
+  td.onclick = null;
+  const isLink = /^https?:\/\//.test(v.trim());
+  if(isLink){
+    td.innerHTML = `<a class="link-btn" href="${esc(v.trim())}" target="_blank">📂 リンクを開く</a><br><span style="color:#94a3b8;font-size:10px;word-break:break-all">${esc(v)}</span>`;
+  } else {
+    const lines = v.split('\n');
+    const long = v.length > 50 || lines.length > 3;
+    const preview = long ? lines.slice(0,3).join('\n')+(v.length>50?'…':'') : v;
+    const btnId = `btn_${row}_${col}`.replace(/[^a-zA-Z0-9_]/g,'_');
+    td.innerHTML = `<div class="cell-text">${esc(preview)}</div>`
+      + (long ? `<span class="more-btn" onclick="expand('${btnId}','${encodeURIComponent(v)}','${esc(row)} × ${esc(col)}')">▼ もっと見る</span>` : '');
+    td.onclick = ()=>startEdit(td, row, col);
+    td.title = 'クリックで編集';
+  }
+}
+
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+
+function buildTable(){
+  // Head row
+  const headRow = document.getElementById('rowHead');
+  headRow.innerHTML = `<th class="c-label">商材 ＼ 代理店</th><th>案内文例</th><th class="c-cumul">再生課金<br>累計</th>`
+    + AGENCIES.map(a=>`<th>${esc(a)}</th>`).join('');
+
+  const tbody = document.getElementById('tbl-body');
+  let html = '';
+
+  // 担当者
+  html += `<tr class="row-tanto"><td class="c-label">担当者</td><td></td><td class="c-cumul"></td>`;
+  AGENCIES.forEach(a=>{ html+=`<td><div contenteditable="true" data-r="担当者" data-c="${esc(a)}">${esc(get('担当者',a))}</div></td>`; });
+  html += `</tr>`;
+
+  // 先方担当者
+  html += `<tr class="row-sakikata"><td class="c-label">先方担当者</td><td></td><td class="c-cumul"></td>`;
+  AGENCIES.forEach(a=>{ html+=`<td><div contenteditable="true" data-r="先方担当者" data-c="${esc(a)}">${esc(get('先方担当者',a))}</div></td>`; });
+  html += `</tr>`;
+
+  // 支払い方法 / 締め日 / 支払日
+  const payRows = [
+    ['支払い方法','row-pay1'],
+    ['締め日','row-pay2'],
+    ['支払日','row-pay3']
+  ];
+  payRows.forEach(([label,cls])=>{
+    html += `<tr class="${cls}"><td class="c-label">${label}</td><td></td><td class="c-cumul"></td>`;
+    AGENCIES.forEach(a=>{ html+=`<td><div contenteditable="true" data-r="${esc(label)}" data-c="${esc(a)}">${esc(get(label,a))}</div></td>`; });
+    html += `</tr>`;
+  });
+
+  // 商材行
+  PRODUCT_ROWS.forEach(row=>{
+    const d = DATA[row]||{};
+    const cumul = d._累計||'';
+    const anText = d._案内||'';
+    const anShort = anText.length>40 ? anText.slice(0,40)+'…' : anText;
+    const btnId2 = ('an_'+row).replace(/[^a-zA-Z0-9]/g,'_');
+
+    html += `<tr class="row-product">`;
+    html += `<td class="c-label"><div contenteditable="true" data-r="${esc(row)}" data-c="_label">${esc(row)}</div></td>`;
+    html += `<td style="max-width:140px;font-size:11px;color:#475569">`;
+    if(anText){
+      html += `<div>${esc(anShort)}</div>`;
+      if(anText.length>40) html += `<span class="more-btn" onclick="expand('${btnId2}','${encodeURIComponent(anText)}','${esc(row)} 案内文例')">▼ 詳細</span>`;
+    }
+    html += `</td>`;
+    html += `<td class="c-cumul"><div contenteditable="true" data-r="${esc(row)}" data-c="_累計">${esc(cumul)}</div></td>`;
+    AGENCIES.forEach(a=>{ html+=makeEditable(row,a); });
+    html += `</tr>`;
+  });
+
+  // 請求行
+  BILLING_ROWS.forEach(([row,cls])=>{
+    const d = DATA[row]||{};
+    html += `<tr class="${cls}"><td class="c-label">${esc(row)}</td><td></td><td class="c-cumul"></td>`;
+    AGENCIES.forEach(a=>{ html+=makeEditable(row,a,cls); });
+    html += `</tr>`;
+  });
+
+  tbody.innerHTML = html;
+
+  // blur save for meta rows contenteditable divs
+  tbody.querySelectorAll('div[contenteditable][data-r]').forEach(el=>{
+    el.addEventListener('blur',()=>{
+      const r = el.dataset.r, c = el.dataset.c;
+      if(!DATA[r]) DATA[r]={};
+      DATA[r][c] = el.innerText;
+    });
+  });
+}
+
+// ================================================================
+// Save / Reset
+// ================================================================
+function saveAll(){
+  // Sync editable divs
+  document.querySelectorAll('div[contenteditable][data-r]').forEach(el=>{
+    const r = el.dataset.r, c = el.dataset.c;
+    if(r && c){
+      if(!DATA[r]) DATA[r]={};
+      DATA[r][c] = el.innerText;
+    }
+  });
+  localStorage.setItem('agencyStatusData_v2', JSON.stringify(DATA));
+  const now = new Date().toLocaleString('ja-JP');
+  document.getElementById('lastSaved').textContent = now;
+  const msg = document.getElementById('savedMsg');
+  msg.classList.add('show');
+  setTimeout(()=>msg.classList.remove('show'), 2500);
+}
+
+function resetAll(){
+  if(!confirm('すべての変更をリセットしてデフォルトデータに戻しますか？\nこの操作は元に戻せません。')) return;
+  localStorage.removeItem('agencyStatusData_v2');
+  DATA = deepClone(DEFAULTS);
+  buildTable();
+}
+
+// Auto save every 60s
+setInterval(saveAll, 60000);
+
+// ================================================================
+// Init
+// ================================================================
+loadData();
+buildTable();
+
+// Load saved timestamp
+const saved = localStorage.getItem('agencyStatusData_v2');
+if(saved){
+  const ts = localStorage.getItem('agencyStatusData_v2_ts');
+  document.getElementById('lastSaved').textContent = ts||'（ブラウザ保存あり）';
+}
+</script>
+</body>
+</html>
